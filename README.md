@@ -7,10 +7,15 @@ It tests the button, works out a suitable setting, and filters out the extra cli
 
 ## Install
 
-1. Download `MouseDoubleClickFix.exe` from the [latest release](../../releases/latest) and put it in a folder where it can stay.
-2. Run it. The file is not code-signed, so Windows SmartScreen may warn you. If you would rather not trust a download, [build it yourself](#build).
+There is no ready-made download yet, so you build the app from source. It takes one step and nothing has to be installed first.
 
-Requires 64-bit Windows 10 or 11. There is nothing else to install, and it does not need administrator rights.
+1. Click **Code > Download ZIP** on this page and extract it to a folder where it can stay.
+2. Run `build.cmd`. It uses the C# compiler included with Windows, runs the tests, and writes `build\MouseDoubleClickFix.exe`.
+3. Run `build\MouseDoubleClickFix.exe`.
+
+Requires 64-bit Windows 10 or 11. It does not need administrator rights.
+
+> **Antivirus warning:** Avast quarantined this app during development. It is an unsigned, unknown program that hooks the mouse and can start with Windows, which are also things malware does. The source is short, so read it and decide for yourself before allowing it in your antivirus.
 
 ## Use
 
@@ -44,10 +49,6 @@ By default the mouse hook is removed while a game is running, and restored after
 - This hides the symptom. The switch is still worn and may get worse, so use your warranty or replace the switch if you can.
 - It does not fix a button that lets go while you hold it, for example when dragging.
 - It may not work in programs running as administrator, or in programs that read the mouse directly.
-
-## Build
-
-Run `build.cmd`. It uses the C# compiler included with Windows, runs the tests, and writes `build\MouseDoubleClickFix.exe`.
 
 ## Uninstall
 
