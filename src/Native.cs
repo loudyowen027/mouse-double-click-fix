@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
@@ -56,19 +55,20 @@ namespace MouseDoubleClickFix
         }
     }
 
-    // Asks Windows for process paths by id. It never opens a handle to another process.
-    class GameScanner
+    // Finds out whether the active window belongs to a game. It asks Windows for the
+    // program's path by id and never opens a handle to another process.
+    class GameWatcher
     {
         [StructLayout(LayoutKind.Sequential)]
         struct IdInfo { public IntPtr pid; public ushort len, max; public IntPtr buf; }
         [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int cls, ref IdInfo i, int size, IntPtr ret);
-        [DllImport("kernel32.dll")] static extern bool K32EnumProcesses([Out] int[] ids, int bytes, out int needed);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
 
         readonly GameList list;
-        readonly int[] ids = new int[4096];
         readonly IntPtr buf = Marshal.AllocHGlobal(65534);
-        Dictionary<int, string> known = new Dictionary<int, string>();
-        public GameScanner(GameList l) { list = l; }
+        IntPtr lastWindow; int lastPid; string lastGame;
+        public GameWatcher(GameList l) { list = l; }
 
         string PathOf(int pid)
         {
@@ -77,22 +77,15 @@ namespace MouseDoubleClickFix
             return Marshal.PtrToStringUni(buf, i.len / 2);
         }
 
-        // Path of a running game, or null.
-        public string Find()
+        // Path of the game in the active window, or null.
+        public string ActiveGame()
         {
-            int bytes;
-            if (!K32EnumProcesses(ids, ids.Length * 4, out bytes)) return null;
-            Dictionary<int, string> now = new Dictionary<int, string>();
-            string found = null;
-            for (int n = 0; n < bytes / 4; n++)
-            {
-                string game;
-                if (!known.TryGetValue(ids[n], out game)) { string p = PathOf(ids[n]); game = list.IsGame(p) ? p : null; }
-                now[ids[n]] = game;
-                if (game != null) found = game;
-            }
-            known = now;
-            return found;
+            IntPtr window = GetForegroundWindow(); int pid = 0;
+            if (window != IntPtr.Zero) GetWindowThreadProcessId(window, out pid);
+            if (pid == 0 || (window == lastWindow && pid == lastPid)) return lastGame;   // no change, or focus is changing hands
+            string path = PathOf(pid);
+            lastWindow = window; lastPid = pid; lastGame = list.IsGame(path) ? path : null;
+            return lastGame;
         }
     }
 }

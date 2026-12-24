@@ -40,11 +40,11 @@ The app ignores a press that arrives within the limit (50 to 100 ms when set by 
 
 ## Games and anti-cheat
 
-By default the mouse hook is removed while a game is running, and restored after the game closes. The app checks every 2 seconds and recognises games by folder, such as `\steamapps\common\` or `\Games\`. Use **Advanced settings > Edit game list** to add your own, then restart the app.
+By default the mouse hook is removed while a game is the active window. It comes back as soon as you switch to another window, even if the game is still running. Games are recognised by folder, such as `\steamapps\common\` or `\Games\`. Use **Advanced settings > Edit game list** to add your own, then restart the app.
 
 - The app does not read or change game memory or files, does not open game processes, and does not generate clicks.
-- **There is no guarantee about any anti-cheat.** The app does not hide itself, and the hook can stay active for about 2 seconds after a game starts. To be safest, exit the app before playing.
-- While the filter is off, the faulty button will double click again.
+- **There is no guarantee about any anti-cheat.** The app does not hide itself, and the hook is active while a game runs in the background. To be safest, exit the app before playing.
+- While you are in a game, the faulty button will double click again. You can change this in **Advanced settings**.
 
 ## Limitations
 

@@ -85,7 +85,7 @@ namespace MouseDoubleClickFix
     class GameList
     {
         public const string Default =
-            "# The filter is off while a program whose path contains one of these lines is running.\r\n" +
+            "# The filter is off while the active window belongs to a program whose path contains one of these lines.\r\n" +
             "# Lines starting with ! are exceptions. Changes apply after restarting the app.\r\n" +
             "\\Games\\\r\n\\steamapps\\common\\\r\n\\XboxGames\\\r\n\\Riot Games\\\r\n\\.minecraft\\\r\n" +
             "!\\steamapps\\common\\wallpaper_engine\\\r\n";

@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
-using System.Threading;
 using System.Windows.Forms;
 
 namespace MouseDoubleClickFix
@@ -32,7 +31,8 @@ namespace MouseDoubleClickFix
         readonly Calibration[] tests = new Calibration[Engine.Count];
         readonly System.Windows.Forms.Timer simpleFinish = new System.Windows.Forms.Timer(), refresh = new System.Windows.Forms.Timer();
         int testButton = -1, fixedButton = -1; bool detecting;
-        volatile string game; volatile bool scanning;
+        GameWatcher watcher;
+        readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer();
         bool loading = true;
 
         public MainForm(Settings s)
@@ -68,7 +68,7 @@ namespace MouseDoubleClickFix
             FlowLayoutPanel options = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, Margin = new Padding(3, 8, 3, 8) };
             auto = new CheckBox { Text = "Start with Windows", AutoSize = true, Checked = Settings.AutoStart, Margin = new Padding(3, 6, 12, 3) };
             auto.CheckedChanged += delegate { SetAutoStart(auto.Checked); };
-            CheckBox pause = new CheckBox { Text = "Turn off while a game is running", AutoSize = true, Checked = s.PauseForGames, Margin = new Padding(3, 6, 12, 3) };
+            CheckBox pause = new CheckBox { Text = "Turn off while a game is active", AutoSize = true, Checked = s.PauseForGames, Margin = new Padding(3, 6, 12, 3) };
             pause.CheckedChanged += delegate { settings.PauseForGames = pause.Checked; Changed(); };
             Button edit = new Button { Text = "Edit game list", AutoSize = true };
             edit.Click += delegate { Process.Start("notepad.exe", "\"" + settings.GamesPath + "\""); };
@@ -196,21 +196,9 @@ namespace MouseDoubleClickFix
         public void Start()
         {
             IntPtr force = Handle;   // needed for BeginInvoke while the window is hidden
-            GameScanner scanner = new GameScanner(new GameList(File.ReadAllLines(settings.GamesPath)));
-            game = scanner.Find();
+            watcher = new GameWatcher(new GameList(File.ReadAllLines(settings.GamesPath)));
             Changed();
-            Thread t = new Thread(delegate()
-            {
-                while (true)
-                {
-                    Thread.Sleep(2000);
-                    string g = scanning ? scanner.Find() : null;
-                    if (g == game) continue;
-                    game = g;
-                    try { BeginInvoke((MethodInvoker)Apply); } catch (InvalidOperationException) { return; }
-                }
-            });
-            t.IsBackground = true; t.Start();
+            watch.Interval = 250; watch.Tick += delegate { if (settings.PauseForGames && engine.AnyOn) Apply(); }; watch.Start();
         }
 
         void Changed()
@@ -226,18 +214,18 @@ namespace MouseDoubleClickFix
 
         void Apply()
         {
-            scanning = settings.PauseForGames && engine.AnyOn;
-            bool paused = settings.PauseForGames && game != null;
+            string game = settings.PauseForGames && engine.AnyOn && watcher != null ? watcher.ActiveGame() : null;
+            bool paused = game != null;
             if (engine.AnyOn && !paused)
                 status.Text = hook.Install() ? "Filter is ON" : "ERROR: Windows refused the mouse hook";
             else
             {
                 hook.Remove();
-                status.Text = !engine.AnyOn ? "Filter is OFF (no button selected)" : "Filter is OFF while a game is running: " + Path.GetFileName(game);
+                status.Text = !engine.AnyOn ? "Filter is OFF (no button selected)" : "Filter is OFF while a game is active: " + Path.GetFileName(game);
             }
         }
 
-        public void Shutdown() { hook.Remove(); }
+        public void Shutdown() { watch.Stop(); hook.Remove(); }
 
         // ---- test and calibration -----------------------------------------
 
