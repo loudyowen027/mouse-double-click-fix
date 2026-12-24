@@ -10,7 +10,7 @@ static class Tests
     // Each press is held 25 ms; gaps are release-to-press times.
     static Calibration Calibrate(params double[] gaps)
     {
-        Calibration c = new Calibration(); double t = 0;
+        Calibration c = new Calibration(20); double t = 0;
         c.Down(t); t += 25; c.Up(t);
         foreach (double g in gaps) { t += g; c.Down(t); t += 25; c.Up(t); }
         return c;
@@ -39,9 +39,14 @@ static class Tests
         Check("healthy button", c.Done && c.Result == Verdict.Healthy);
         c = Calibrate(Repeat(19, 21, 450));
         Check("faulty button", c.Done && c.Result == Verdict.Faulty && c.Bounces == 19 && c.RecommendedMs == 50);
-        Check("longer bounce raises the limit", Calibrate(Repeat(19, 45, 450)).RecommendedMs == 80);
+        Check("longer bounce raises the limit", Calibrate(Repeat(19, 45, 450)).RecommendedMs == 60);
         Check("limit always exceeds the bounce", Calibrate(Repeat(19, 99, 450)).RecommendedMs == 100);
-        Check("pressing too fast is unclear", Calibrate(Repeat(19, 21, 150)).Result == Verdict.Unclear);
+        c = Calibrate(Repeat(19, 21, 150));
+        Check("faulty button is found at normal speed", c.Result == Verdict.Faulty && c.RecommendedMs == 50);
+        Check("healthy button pressed at normal speed", Calibrate(Repeat(19, 150)).Result == Verdict.Healthy);
+        Check("very fast real presses are unclear", Calibrate(Repeat(19, 80, 150)).Result == Verdict.Unclear);
+        c = Calibrate(332, 322, 278, 21, 498, 21, 434, 26, 460, 21, 409, 21, 615, 21, 21, 400, 21, 392, 21, 21, 391, 21, 417, 381, 21, 399, 21, 350, 21, 396, 21, 21, 368, 21, 384, 24, 395, 22, 509);
+        Check("gaps recorded from a worn mouse", c.Result == Verdict.Faulty && c.Bounces == 19 && c.RecommendedMs == 50);
 
         GameList g = new GameList(GameList.Default.Split('\n'));
         Check("game path matches", g.IsGame(@"\Device\HarddiskVolume3\games\Foo\Foo.exe"));

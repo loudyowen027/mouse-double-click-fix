@@ -42,34 +42,41 @@ namespace MouseDoubleClickFix
 
     enum Verdict { Healthy, Faulty, Unclear }
 
-    // Fed with slow, deliberate presses. A short release-to-press gap is contact
-    // bounce, a long one is a real press, and anything between is ambiguous.
+    // Judges one button from a series of presses, using the gap between a release
+    // and the next press. Nobody can press again within 50 ms, so that is always
+    // contact bounce. 50 to 100 ms is bounce only if the other presses were slow.
     class Calibration
     {
-        public const int Target = 20, MinMs = 50, MaxMs = 100;
-        const double BounceBelow = 100, RealAbove = 250;
-        double lastUp = double.NaN;
-        public int Presses, Bounces, Ambiguous;
-        public double LongestBounce;
+        public const int MinMs = 50, MaxMs = 100;
+        const double SureBelow = 50, MaybeBelow = 100, SlowAbove = 250;
+        public readonly int Target;
+        double lastUp = double.NaN, longestSure, longestMaybe;
+        int sure, maybe, quick;
+        public int Presses;
 
+        public Calibration(int target) { Target = target; }
         public void Down(double t)
         {
             double gap = double.IsNaN(lastUp) ? double.MaxValue : t - lastUp;
-            if (gap < BounceBelow) { Bounces++; LongestBounce = Math.Max(LongestBounce, gap); }
-            else { Presses++; if (gap < RealAbove) Ambiguous++; }
+            if (gap < SureBelow) { sure++; longestSure = Math.Max(longestSure, gap); return; }
+            if (gap < MaybeBelow) { maybe++; longestMaybe = Math.Max(longestMaybe, gap); return; }
+            Presses++;
+            if (gap < SlowAbove) quick++;
         }
         public void Up(double t) { lastUp = t; }
         public bool Done { get { return Presses >= Target; } }
+        public int Bounces { get { return quick > 0 ? sure : sure + maybe; } }
 
         public Verdict Result
         {
-            get { return Ambiguous > 0 ? Verdict.Unclear : Bounces > 0 ? Verdict.Faulty : Verdict.Healthy; }
+            get { return Bounces > 0 ? Verdict.Faulty : maybe > 0 ? Verdict.Unclear : Verdict.Healthy; }
         }
         public int RecommendedMs
         {
             get
             {
-                int ms = (int)Math.Ceiling((LongestBounce * 1.5 + 10) / 5) * 5;
+                double longest = quick > 0 ? longestSure : Math.Max(longestSure, longestMaybe);
+                int ms = (int)Math.Ceiling((longest + 15) / 5) * 5;
                 return Math.Max(MinMs, Math.Min(MaxMs, ms));
             }
         }

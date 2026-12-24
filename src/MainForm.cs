@@ -21,6 +21,17 @@ namespace MouseDoubleClickFix
         readonly ListBox log = new ListBox();
         readonly System.Windows.Forms.Timer finish = new System.Windows.Forms.Timer();
         Calibration cal; int calButton;
+
+        // Simple mode: detect the button, then fix it, with nothing to configure.
+        const int SimplePresses = 10, AdvancedPresses = 20;
+        public Action<bool> SetAutoStart = delegate(bool v) { Settings.AutoStart = v; };
+        readonly CheckBox auto;
+        readonly TableLayoutPanel simple, root;
+        readonly Label title = new Label(), simplePad = new Label();
+        readonly Button another = new Button(), undo = new Button();
+        readonly Calibration[] tests = new Calibration[Engine.Count];
+        readonly System.Windows.Forms.Timer simpleFinish = new System.Windows.Forms.Timer(), refresh = new System.Windows.Forms.Timer();
+        int testButton = -1, fixedButton = -1; bool detecting;
         volatile string game; volatile bool scanning;
         bool loading = true;
 
@@ -31,7 +42,7 @@ namespace MouseDoubleClickFix
             AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(640, 560); MinimumSize = new Size(600, 520);
             StartPosition = FormStartPosition.CenterScreen; Icon = MakeIcon();
 
-            TableLayoutPanel root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(12) };
+            root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(12) };
             status.AutoSize = true; status.Font = new Font(Font, FontStyle.Bold); status.Margin = new Padding(3, 0, 3, 8);
             root.Controls.Add(status);
 
@@ -55,8 +66,8 @@ namespace MouseDoubleClickFix
             root.Controls.Add(grid);
 
             FlowLayoutPanel options = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, Margin = new Padding(3, 8, 3, 8) };
-            CheckBox auto = new CheckBox { Text = "Start with Windows", AutoSize = true, Checked = Settings.AutoStart, Margin = new Padding(3, 6, 12, 3) };
-            auto.CheckedChanged += delegate { Settings.AutoStart = auto.Checked; };
+            auto = new CheckBox { Text = "Start with Windows", AutoSize = true, Checked = Settings.AutoStart, Margin = new Padding(3, 6, 12, 3) };
+            auto.CheckedChanged += delegate { SetAutoStart(auto.Checked); };
             CheckBox pause = new CheckBox { Text = "Turn off while a game is running", AutoSize = true, Checked = s.PauseForGames, Margin = new Padding(3, 6, 12, 3) };
             pause.CheckedChanged += delegate { settings.PauseForGames = pause.Checked; Changed(); };
             Button edit = new Button { Text = "Edit game list", AutoSize = true };
@@ -71,10 +82,110 @@ namespace MouseDoubleClickFix
             root.Controls.Add(pad); root.Controls.Add(log);
             for (int r = 0; r < 3; r++) root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 45)); root.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
-            Controls.Add(root);
+            LinkLabel toSimple = new LinkLabel { Text = "Back to simple mode", AutoSize = true, Margin = new Padding(3, 8, 3, 0) };
+            toSimple.LinkClicked += delegate { ShowSimple(); };
+            root.Controls.Add(toSimple); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.Visible = false;
+            simple = BuildSimple();
+            Controls.Add(root); Controls.Add(simple);
 
             finish.Interval = 400; finish.Tick += delegate { finish.Stop(); EndCalibration(); };
+            simpleFinish.Interval = 400; simpleFinish.Tick += delegate { FinishSimple(); };
+            refresh.Interval = 250; refresh.Tick += delegate { if (!detecting && fixedButton >= 0) FixedText(); };
+            VisibleChanged += delegate { if (Visible) ShowSimple(); else StopTests(); };
             IdleText(); loading = false;
+        }
+
+        // ---- simple mode --------------------------------------------------
+
+        TableLayoutPanel BuildSimple()
+        {
+            TableLayoutPanel p = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(20) };
+            title.AutoSize = true; title.Font = new Font("Segoe UI", 16f, FontStyle.Bold); title.Margin = new Padding(3, 0, 3, 12);
+            simplePad.Dock = DockStyle.Fill; simplePad.BorderStyle = BorderStyle.FixedSingle; simplePad.ForeColor = Color.Black;
+            simplePad.TextAlign = ContentAlignment.MiddleCenter; simplePad.Font = new Font("Segoe UI", 14f);
+            simplePad.MouseDown += delegate(object o, MouseEventArgs e) { SimpleEvent(IndexOf(e.Button), true, clock.Elapsed.TotalMilliseconds); };
+            simplePad.MouseUp += delegate(object o, MouseEventArgs e) { SimpleEvent(IndexOf(e.Button), false, clock.Elapsed.TotalMilliseconds); };
+            FlowLayoutPanel row = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, Margin = new Padding(0, 10, 0, 0) };
+            another.Text = "Check another button"; another.AutoSize = true; another.Click += delegate { Detect(null); };
+            undo.Text = "Undo"; undo.AutoSize = true; undo.Click += delegate { UndoFix(); };
+            LinkLabel adv = new LinkLabel { Text = "Advanced settings", AutoSize = true, Margin = new Padding(3, 9, 3, 3) };
+            adv.LinkClicked += delegate { StopTests(); simple.Visible = false; root.Visible = true; };
+            row.Controls.AddRange(new Control[] { another, undo, adv });
+            p.Controls.Add(title); p.Controls.Add(simplePad); p.Controls.Add(row);
+            p.RowStyles.Add(new RowStyle(SizeType.AutoSize)); p.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); p.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            return p;
+        }
+
+        // Stops whatever test is running and puts the filter back to work.
+        void StopTests()
+        {
+            finish.Stop(); simpleFinish.Stop(); refresh.Stop();
+            cal = null; detecting = false; engine.Bypass = false; IdleText();
+        }
+
+        void ShowSimple()
+        {
+            StopTests(); root.Visible = false; simple.Visible = true;
+            fixedButton = Array.IndexOf(settings.On, true);
+            if (fixedButton >= 0) ShowFixed(); else Detect(null);
+        }
+
+        void Detect(string note)
+        {
+            StopTests(); detecting = true; engine.Bypass = true; testButton = -1;
+            for (int b = 0; b < tests.Length; b++) tests[b] = new Calibration(SimplePresses);
+            title.Text = "Which mouse button double clicks?";
+            simplePad.BackColor = Color.White;
+            simplePad.Text = (note == null ? "" : note + "\n\n") + "Press that button here " + SimplePresses + " times.\nThe rest is automatic.";
+            another.Visible = undo.Visible = false;
+        }
+
+        void SimpleEvent(int b, bool down, double t)
+        {
+            if (b < 0 || !detecting) return;
+            if (!down) { tests[b].Up(t); return; }
+            tests[b].Down(t);
+            if (simpleFinish.Enabled) return;
+            simplePad.Text = (Btn)b + " button\n\n" + Math.Min(tests[b].Presses, SimplePresses) + " / " + SimplePresses + "\n\nKeep pressing it";
+            if (tests[b].Done) { testButton = b; simpleFinish.Start(); }   // wait for a late bounce
+        }
+
+        void FinishSimple()
+        {
+            simpleFinish.Stop();
+            if (!detecting || testButton < 0) return;
+            int b = testButton; Calibration c = tests[b];
+            if (c.Result == Verdict.Unclear) { Detect("Could not tell. Please press a little slower."); return; }
+            if (c.Result == Verdict.Healthy) { Detect("The " + (Btn)b + " button looks fine: no double clicks."); return; }
+            StopTests();
+            ms[b].Value = c.RecommendedMs; on[b].Checked = true; auto.Checked = true;
+            result[b].Text = "FAULTY: " + c.Bounces + " extra clicks, filter set to " + c.RecommendedMs + " ms";
+            fixedButton = b; ShowFixed();
+        }
+
+        void ShowFixed()
+        {
+            title.Text = "Your mouse is fixed";
+            simplePad.BackColor = Color.FromArgb(226, 244, 229);
+            another.Visible = undo.Visible = true;
+            engine.Blocked = 0; FixedText(); refresh.Start();
+        }
+        void FixedText()
+        {
+            string names = "";
+            for (int b = 0; b < Engine.Count; b++) if (settings.On[b]) names += (names == "" ? "" : ", ") + (Btn)b;
+            string state = hook.Installed ? "Extra clicks blocked: " + engine.Blocked : status.Text;
+            string text = "Fixed: " + names + "\n\nPress it here to try it.\n" + state +
+                "\n\nYou can close this window. The fix keeps running" + (auto.Checked ? "\nand starts with Windows." : ".");
+            if (simplePad.Text != text) simplePad.Text = text;
+        }
+
+        void UndoFix()
+        {
+            for (int b = 0; b < Engine.Count; b++) on[b].Checked = false;
+            auto.Checked = false; fixedButton = -1;
+            Detect("The fix was removed.");
         }
 
         static Label Text2(string t) { return new Label { Text = t, AutoSize = true, Margin = new Padding(3, 8, 12, 3) }; }
@@ -132,13 +243,13 @@ namespace MouseDoubleClickFix
 
         void StartCalibration(int b)
         {
-            finish.Stop(); cal = new Calibration(); calButton = b; engine.Bypass = true; log.Items.Clear();
+            finish.Stop(); cal = new Calibration(AdvancedPresses); calButton = b; engine.Bypass = true; log.Items.Clear();
             CalibrationText();
         }
         void CalibrationText()
         {
-            pad.Text = "Calibrating the " + (Btn)calButton + " button (filter off)\nPress it here slowly, about once per second.\n" +
-                       Math.Min(cal.Presses, Calibration.Target) + " / " + Calibration.Target;
+            pad.Text = "Calibrating the " + (Btn)calButton + " button (filter off)\nPress it here at a relaxed pace.\n" +
+                       Math.Min(cal.Presses, cal.Target) + " / " + cal.Target;
         }
         void EndCalibration()
         {
@@ -190,7 +301,7 @@ namespace MouseDoubleClickFix
         {
             if (e.CloseReason == CloseReason.UserClosing)
             {
-                e.Cancel = true; finish.Stop(); cal = null; engine.Bypass = false; IdleText(); Hide();
+                e.Cancel = true; Hide();
             }
             base.OnFormClosing(e);
         }

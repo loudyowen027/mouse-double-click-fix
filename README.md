@@ -1,7 +1,7 @@
 # Mouse Double Click Fix
 
 A small Windows app for a mouse button that registers two clicks when you press it once.
-It tests the button, works out a suitable setting, and filters out the extra clicks.
+Press the bad button 10 times and the app does the rest: it finds the fault, picks the setting, and filters out the extra clicks.
 
 ![Screenshot](docs/screenshot.png)
 
@@ -19,16 +19,18 @@ Requires 64-bit Windows 10 or 11. It does not need administrator rights.
 
 ## Use
 
-1. Click **Calibrate** next to the button that misbehaves.
-2. Press that button 20 times in the test area, slowly, about once per second.
-3. Read the result:
-   - **FAULTY**: extra clicks were found. The filter is turned on with a recommended limit.
-   - **OK**: no double clicks were found. The fault may be intermittent, so try again when it happens.
-   - **Unclear**: some presses were too close together to judge. Retry more slowly.
-4. Press the button in the test area again. The log should no longer show `DOUBLE`.
-5. Tick **Start with Windows** to keep the fix after a restart.
+1. Open the app and press the button that double clicks 10 times in the box.
+2. That's it. If the button is faulty, the app turns on the fix and makes it start with Windows.
 
-Closing the window keeps the filter running in the system tray. To stop it, right-click the tray icon and choose **Exit**.
+You can close the window; the fix keeps running in the system tray. **Undo** removes the fix. To stop the app, right-click the tray icon and choose **Exit**.
+
+If the app says the button looks fine, the fault may come and go, so try again when it happens.
+
+### Advanced settings
+
+Click **Advanced settings** to choose buttons and limits yourself, run a longer 20-press calibration, see the timing of every click, or change the startup and game options.
+
+![Advanced settings](docs/advanced.png)
 
 ## How it works
 
@@ -38,7 +40,7 @@ The app ignores a press that arrives within the limit (50 to 100 ms when set by 
 
 ## Games and anti-cheat
 
-By default the mouse hook is removed while a game is running, and restored after the game closes. The app checks every 2 seconds and recognises games by folder, such as `\steamapps\common\` or `\Games\`. Use **Edit game list** to add your own, then restart the app.
+By default the mouse hook is removed while a game is running, and restored after the game closes. The app checks every 2 seconds and recognises games by folder, such as `\steamapps\common\` or `\Games\`. Use **Advanced settings > Edit game list** to add your own, then restart the app.
 
 - The app does not read or change game memory or files, does not open game processes, and does not generate clicks.
 - **There is no guarantee about any anti-cheat.** The app does not hide itself, and the hook can stay active for about 2 seconds after a game starts. To be safest, exit the app before playing.
@@ -52,7 +54,7 @@ By default the mouse hook is removed while a game is running, and restored after
 
 ## Uninstall
 
-Untick **Start with Windows**, exit from the tray icon, then delete the exe and the folder `%LOCALAPPDATA%\MouseDoubleClickFix`.
+Click **Undo**, exit from the tray icon, then delete the exe and the folder `%LOCALAPPDATA%\MouseDoubleClickFix`.
 
 ## License
 
