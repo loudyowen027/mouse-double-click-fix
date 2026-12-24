@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
@@ -11,6 +12,15 @@ namespace MouseDoubleClickFix
 {
     static class Program
     {
+        static readonly Icon on = MainForm.MakeIcon(Brushes.LimeGreen), off = MainForm.MakeIcon(Brushes.Gray), failed = MainForm.MakeIcon(Brushes.Red);
+
+        // Green = filtering, grey = off or paused for a game, red = the hook failed.
+        internal static void UpdateTray(NotifyIcon tray, MainForm form)
+        {
+            tray.Icon = form.FilterFailed ? failed : form.FilterOn ? on : off;
+            tray.Text = TrayText.Fit(form.StatusText);
+        }
+
         [STAThread]
         static void Main(string[] args)
         {
@@ -32,8 +42,11 @@ namespace MouseDoubleClickFix
                 ContextMenuStrip menu = new ContextMenuStrip();
                 menu.Items.Add("Open", null, delegate { open(); });
                 menu.Items.Add("Exit", null, delegate { Application.Exit(); });
-                using (NotifyIcon tray = new NotifyIcon { Icon = form.Icon, Text = "Mouse Double Click Fix", ContextMenuStrip = menu, Visible = true })
+                using (NotifyIcon tray = new NotifyIcon { ContextMenuStrip = menu })
                 {
+                    UpdateTray(tray, form);
+                    form.StateChanged += delegate { UpdateTray(tray, form); };
+                    tray.Visible = true;
                     tray.DoubleClick += delegate { open(); };
                     ThreadPool.RegisterWaitForSingleObject(show, delegate { form.BeginInvoke((MethodInvoker)delegate { open(); }); }, null, -1, false);
                     if (Array.IndexOf(args, "--tray") < 0) open();

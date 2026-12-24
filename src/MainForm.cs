@@ -40,7 +40,7 @@ namespace MouseDoubleClickFix
             settings = s; hook = new MouseHook(engine);
             Text = "Mouse Double Click Fix"; Font = new Font("Segoe UI", 9f);
             AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(640, 560); MinimumSize = new Size(600, 520);
-            StartPosition = FormStartPosition.CenterScreen; Icon = MakeIcon();
+            StartPosition = FormStartPosition.CenterScreen; Icon = MakeIcon(Brushes.SteelBlue);
 
             root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(12) };
             status.AutoSize = true; status.Font = new Font(Font, FontStyle.Bold); status.Margin = new Padding(3, 0, 3, 8);
@@ -71,7 +71,7 @@ namespace MouseDoubleClickFix
             CheckBox pause = new CheckBox { Text = "Turn off while a game is active", AutoSize = true, Checked = s.PauseForGames, Margin = new Padding(3, 6, 12, 3) };
             pause.CheckedChanged += delegate { settings.PauseForGames = pause.Checked; Changed(); };
             Button edit = new Button { Text = "Edit game list", AutoSize = true };
-            edit.Click += delegate { Process.Start("notepad.exe", "\"" + settings.GamesPath + "\""); };
+            edit.Click += delegate { Process.Start(Path.Combine(Environment.SystemDirectory, "notepad.exe"), "\"" + settings.GamesPath + "\""); };
             options.Controls.AddRange(new Control[] { auto, pause, edit });
             root.Controls.Add(options);
 
@@ -217,13 +217,22 @@ namespace MouseDoubleClickFix
             string game = settings.PauseForGames && engine.AnyOn && watcher != null ? watcher.ActiveGame() : null;
             bool paused = game != null;
             if (engine.AnyOn && !paused)
-                status.Text = hook.Install() ? "Filter is ON" : "ERROR: Windows refused the mouse hook";
+            {
+                FilterFailed = !hook.Install();
+                status.Text = FilterFailed ? "ERROR: Windows refused the mouse hook" : "Filter is ON";
+            }
             else
             {
-                hook.Remove();
+                hook.Remove(); FilterFailed = false;
                 status.Text = !engine.AnyOn ? "Filter is OFF (no button selected)" : "Filter is OFF while a game is active: " + Path.GetFileName(game);
             }
         }
+
+        // For the tray icon. The status text changes whenever the filter's state does.
+        public bool FilterOn { get { return hook.Installed; } }
+        public bool FilterFailed { get; private set; }
+        public string StatusText { get { return status.Text; } }
+        public event EventHandler StateChanged { add { status.TextChanged += value; } remove { status.TextChanged -= value; } }
 
         public void Shutdown() { watch.Stop(); hook.Remove(); }
 
@@ -294,14 +303,14 @@ namespace MouseDoubleClickFix
             base.OnFormClosing(e);
         }
 
-        static Icon MakeIcon()
+        public static Icon MakeIcon(Brush color)
         {
             using (Bitmap bmp = new Bitmap(32, 32))
             {
                 using (Graphics g = Graphics.FromImage(bmp))
                 {
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    g.FillEllipse(Brushes.SteelBlue, 6, 1, 20, 30);
+                    g.FillEllipse(color, 6, 1, 20, 30);
                     g.FillRectangle(Brushes.White, 15, 5, 2, 9);
                 }
                 return Icon.FromHandle(bmp.GetHicon());

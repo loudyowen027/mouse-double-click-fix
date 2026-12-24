@@ -40,6 +40,12 @@ namespace MouseDoubleClickFix
         }
     }
 
+    static class TrayText
+    {
+        // Windows Forms throws if a tray tooltip is longer than 63 characters.
+        public static string Fit(string s) { return s.Length <= 63 ? s : s.Substring(0, 60) + "..."; }
+    }
+
     enum Verdict { Healthy, Faulty, Unclear }
 
     // Judges one button from a series of presses, using the gap between a release

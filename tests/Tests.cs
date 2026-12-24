@@ -48,6 +48,8 @@ static class Tests
         c = Calibrate(332, 322, 278, 21, 498, 21, 434, 26, 460, 21, 409, 21, 615, 21, 21, 400, 21, 392, 21, 21, 391, 21, 417, 381, 21, 399, 21, 350, 21, 396, 21, 21, 368, 21, 384, 24, 395, 22, 509);
         Check("gaps recorded from a worn mouse", c.Result == Verdict.Faulty && c.Bounces == 19 && c.RecommendedMs == 50);
 
+        Check("tray text fits", TrayText.Fit("Filter is ON") == "Filter is ON" && TrayText.Fit(new string('x', 63)).Length == 63 && TrayText.Fit(new string('x', 200)).Length == 63);
+
         GameList g = new GameList(GameList.Default.Split('\n'));
         Check("game path matches", g.IsGame(@"\Device\HarddiskVolume3\games\Foo\Foo.exe"));
         Check("engine folder does not match", !g.IsGame(@"\Device\HarddiskVolume3\Epic Games\UE_5.3\Editor.exe"));

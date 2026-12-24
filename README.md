@@ -26,6 +26,8 @@ You can close the window; the fix keeps running in the system tray. **Undo** rem
 
 If the app says the button looks fine, the fault may come and go, so try again when it happens.
 
+The tray icon shows the state: **green** is filtering, **grey** is off or paused for a game, and **red** means Windows refused the mouse hook. Point at it for details. No icon means the app is not running.
+
 ### Advanced settings
 
 Click **Advanced settings** to choose buttons and limits yourself, run a longer 20-press calibration, see the timing of every click, or change the startup and game options.
