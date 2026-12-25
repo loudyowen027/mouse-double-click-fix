@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Mouse Double Click Fix")]
 [assembly: AssemblyProduct("Mouse Double Click Fix")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 namespace MouseDoubleClickFix
 {

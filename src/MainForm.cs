@@ -21,16 +21,19 @@ namespace MouseDoubleClickFix
         readonly System.Windows.Forms.Timer finish = new System.Windows.Forms.Timer();
         Calibration cal; int calButton;
 
-        // Simple mode: detect the button, then fix it, with nothing to configure.
+        // Simple mode: detect the bad buttons and fix them, with nothing to configure.
         const int SimplePresses = 10, AdvancedPresses = 20;
         public Action<bool> SetAutoStart = delegate(bool v) { Settings.AutoStart = v; };
         readonly CheckBox auto;
         readonly TableLayoutPanel simple, root;
         readonly Label title = new Label(), simplePad = new Label();
-        readonly Button another = new Button(), undo = new Button();
-        readonly Calibration[] tests = new Calibration[Engine.Count];
-        readonly System.Windows.Forms.Timer simpleFinish = new System.Windows.Forms.Timer(), refresh = new System.Windows.Forms.Timer();
-        int testButton = -1, fixedButton = -1; bool detecting;
+        readonly Button undo = new Button();
+        readonly Label[] state = new Label[Engine.Count];
+        readonly LinkLabel[] remove = new LinkLabel[Engine.Count];
+        readonly string[] verdict = new string[Engine.Count];
+        readonly System.Windows.Forms.Timer simpleTick = new System.Windows.Forms.Timer();
+        ButtonTests tests = new ButtonTests(SimplePresses);
+        int current = -1;   // the button pressed last, or -1
         GameWatcher watcher;
         readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer();
         bool loading = true;
@@ -90,8 +93,7 @@ namespace MouseDoubleClickFix
             Controls.Add(root); Controls.Add(simple);
 
             finish.Interval = 400; finish.Tick += delegate { finish.Stop(); EndCalibration(); };
-            simpleFinish.Interval = 400; simpleFinish.Tick += delegate { FinishSimple(); };
-            refresh.Interval = 250; refresh.Tick += delegate { if (!detecting && fixedButton >= 0) FixedText(); };
+            simpleTick.Interval = 100; simpleTick.Tick += delegate { FinishSimple(); SimpleText(); };
             VisibleChanged += delegate { if (Visible) ShowSimple(); else StopTests(); };
             IdleText(); loading = false;
         }
@@ -106,86 +108,105 @@ namespace MouseDoubleClickFix
             simplePad.TextAlign = ContentAlignment.MiddleCenter; simplePad.Font = new Font("Segoe UI", 14f);
             simplePad.MouseDown += delegate(object o, MouseEventArgs e) { SimpleEvent(IndexOf(e.Button), true, clock.Elapsed.TotalMilliseconds); };
             simplePad.MouseUp += delegate(object o, MouseEventArgs e) { SimpleEvent(IndexOf(e.Button), false, clock.Elapsed.TotalMilliseconds); };
+            TableLayoutPanel list = new TableLayoutPanel { AutoSize = true, ColumnCount = 3, Dock = DockStyle.Top, Margin = new Padding(0, 10, 0, 0) };
+            list.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); list.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            for (int i = 0; i < Engine.Count; i++)
+            {
+                int b = i; Padding space = new Padding(3, 4, 16, 4);
+                state[b] = new Label { AutoSize = true, Margin = space };
+                remove[b] = new LinkLabel { Text = "Remove fix", AutoSize = true, Margin = space, AccessibleName = "Remove fix from the " + (Btn)b + " button" };
+                remove[b].LinkClicked += delegate { RemoveFix(b); };
+                list.Controls.Add(new Label { Text = (Btn)b + " button", AutoSize = true, Margin = space }, 0, b);
+                list.Controls.Add(state[b], 1, b); list.Controls.Add(remove[b], 2, b);   // fixed cells: hidden links must not shift the rest
+            }
             FlowLayoutPanel row = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, Margin = new Padding(0, 10, 0, 0) };
-            another.Text = "Check another button"; another.AutoSize = true; another.Click += delegate { Detect(null); };
-            undo.Text = "Undo"; undo.AutoSize = true; undo.Click += delegate { UndoFix(); };
+            undo.Text = "Remove all fixes"; undo.AutoSize = true; undo.Click += delegate { RemoveFix(-1); };
             LinkLabel adv = new LinkLabel { Text = "Advanced settings", AutoSize = true, Margin = new Padding(3, 9, 3, 3) };
             adv.LinkClicked += delegate { StopTests(); simple.Visible = false; root.Visible = true; };
-            row.Controls.AddRange(new Control[] { another, undo, adv });
-            p.Controls.Add(title); p.Controls.Add(simplePad); p.Controls.Add(row);
-            p.RowStyles.Add(new RowStyle(SizeType.AutoSize)); p.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); p.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            row.Controls.AddRange(new Control[] { undo, adv });
+            p.Controls.Add(title); p.Controls.Add(simplePad); p.Controls.Add(list); p.Controls.Add(row);
+            p.RowStyles.Add(new RowStyle(SizeType.AutoSize)); p.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); p.RowStyles.Add(new RowStyle(SizeType.AutoSize)); p.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             return p;
         }
 
         // Stops whatever test is running and puts the filter back to work.
         void StopTests()
         {
-            finish.Stop(); simpleFinish.Stop(); refresh.Stop();
-            cal = null; detecting = false; engine.Bypass = false; IdleText();
+            finish.Stop(); simpleTick.Stop();
+            cal = null; engine.Bypass = false; IdleText();
         }
 
         void ShowSimple()
         {
             StopTests(); root.Visible = false; simple.Visible = true;
-            fixedButton = Array.IndexOf(settings.On, true);
-            if (fixedButton >= 0) ShowFixed(); else Detect(null);
+            tests = new ButtonTests(SimplePresses); current = -1;
+            Array.Clear(verdict, 0, verdict.Length); Array.Clear(engine.Blocked, 0, Engine.Count);
+            SimpleText(); simpleTick.Start();
         }
 
-        void Detect(string note)
-        {
-            StopTests(); detecting = true; engine.Bypass = true; testButton = -1;
-            for (int b = 0; b < tests.Length; b++) tests[b] = new Calibration(SimplePresses);
-            title.Text = "Which mouse button double clicks?";
-            simplePad.BackColor = Color.White;
-            simplePad.Text = (note == null ? "" : note + "\n\n") + "Press that button here " + SimplePresses + " times.\nThe rest is automatic.";
-            another.Visible = undo.Visible = false;
-        }
-
+        // The filter stays on here. A button without a fix is not filtered, so its bounces
+        // are seen; on a fixed button only bounces longer than its limit get through.
         void SimpleEvent(int b, bool down, double t)
         {
-            if (b < 0 || !detecting) return;
-            if (!down) { tests[b].Up(t); return; }
-            tests[b].Down(t);
-            if (simpleFinish.Enabled) return;
-            simplePad.Text = (Btn)b + " button\n\n" + Math.Min(tests[b].Presses, SimplePresses) + " / " + SimplePresses + "\n\nKeep pressing it";
-            if (tests[b].Done) { testButton = b; simpleFinish.Start(); }   // wait for a late bounce
+            if (b < 0) return;
+            if (!down) { tests.Up(b, t); return; }
+            tests.Down(b, t); current = b; SimpleText();
         }
 
         void FinishSimple()
         {
-            simpleFinish.Stop();
-            if (!detecting || testButton < 0) return;
-            int b = testButton; Calibration c = tests[b];
-            if (c.Result == Verdict.Unclear) { Detect("Could not tell. Please press a little slower."); return; }
-            if (c.Result == Verdict.Healthy) { Detect("The " + (Btn)b + " button looks fine: no double clicks."); return; }
-            StopTests();
-            ms[b].Value = c.RecommendedMs; on[b].Checked = true; auto.Checked = true;
-            result[b].Text = "FAULTY: " + c.Bounces + " extra clicks, filter set to " + c.RecommendedMs + " ms";
-            fixedButton = b; ShowFixed();
+            for (int b = 0; b < Engine.Count; b++)
+            {
+                Calibration c = tests.Finished(b, clock.Elapsed.TotalMilliseconds);
+                if (c == null) continue;
+                bool wasFixed = settings.On[b];
+                if (c.Result == Verdict.Faulty)
+                {
+                    int limit = wasFixed ? Math.Max(settings.Ms[b], c.RecommendedMs) : c.RecommendedMs;
+                    if (!engine.AnyOn) auto.Checked = true;   // only for the first fix, so turning it off later is respected
+                    ms[b].Value = limit; on[b].Checked = true; verdict[b] = null;
+                    result[b].Text = "FAULTY: " + c.Bounces + " extra clicks, filter set to " + limit + " ms";
+                }
+                else if (!wasFixed) verdict[b] = c.Result == Verdict.Healthy ? "Fine, no double clicks" : "Could not tell, press it a little slower";
+            }
         }
 
-        void ShowFixed()
+        void SimpleText()
         {
-            title.Text = "Your mouse is fixed";
-            simplePad.BackColor = Color.FromArgb(226, 244, 229);
-            another.Visible = undo.Visible = true;
-            engine.Blocked = 0; FixedText(); refresh.Start();
-        }
-        void FixedText()
-        {
-            string names = "";
-            for (int b = 0; b < Engine.Count; b++) if (settings.On[b]) names += (names == "" ? "" : ", ") + (Btn)b;
-            string state = hook.Installed ? "Extra clicks blocked: " + engine.Blocked : status.Text;
-            string text = "Fixed: " + names + "\n\nPress it here to try it.\n" + state +
-                "\n\nYou can close this window. The fix keeps running" + (auto.Checked ? "\nand starts with Windows." : ".");
-            if (simplePad.Text != text) simplePad.Text = text;
-        }
+            System.Collections.Generic.List<string> names = new System.Collections.Generic.List<string>();
+            for (int b = 0; b < Engine.Count; b++)
+            {
+                bool isFixed = settings.On[b]; int n = tests.Presses(b);
+                if (isFixed) names.Add(((Btn)b).ToString());
+                Set(state[b], isFixed ? "Fixed, extra clicks blocked: " + engine.Blocked[b] : n > 0 ? n + " / " + SimplePresses : verdict[b] ?? "Not tested");
+                state[b].ForeColor = isFixed ? Color.FromArgb(20, 110, 45) : n > 0 || verdict[b] != null ? SystemColors.ControlText : SystemColors.GrayText;
+                remove[b].Visible = isFixed;
+            }
+            bool any = names.Count > 0;
+            undo.Visible = names.Count > 1;
+            Set(title, any ? Names.Join(names) + (names.Count == 1 ? " button fixed" : " buttons fixed") : "Which mouse buttons double click?");
+            simplePad.BackColor = any ? Color.FromArgb(226, 244, 229) : Color.White;
 
-        void UndoFix()
+            string text; int presses = current < 0 ? 0 : tests.Presses(current);
+            if (any && !hook.Installed) text = status.Text;
+            else if (current >= 0 && !settings.On[current] && presses > 0) text = (Btn)current + " button\n\n" + presses + " / " + SimplePresses + "\n\nKeep pressing it";
+            else if (current >= 0 && !settings.On[current] && verdict[current] != null) text = (Btn)current + " button: " + verdict[current] + ".\n\nPress another button " + SimplePresses + " times to test it.";
+            else if (any) text = (names.Count == Engine.Count ? "Every button is fixed.\n\nYou" : "Does another button double click too?\nPress it here " + SimplePresses + " times as well.\n\nIf not, you") + " can close this window.\nThe fix keeps running" + (auto.Checked ? " and starts with Windows." : ".");
+            else text = "Press each bad button here " + SimplePresses + " times.\nYou can test more than one. The rest is automatic.";
+            Set(simplePad, text);
+        }
+        static void Set(Label l, string text) { if (l.Text != text) l.Text = text; }
+
+        // Removes the fix from one button, or from all of them (-1).
+        void RemoveFix(int button)
         {
-            for (int b = 0; b < Engine.Count; b++) on[b].Checked = false;
-            auto.Checked = false; fixedButton = -1;
-            Detect("The fix was removed.");
+            for (int b = 0; b < Engine.Count; b++)
+            {
+                if (button >= 0 && b != button) continue;
+                on[b].Checked = false; verdict[b] = null; tests.Restart(b); engine.Blocked[b] = 0;
+            }
+            if (!engine.AnyOn) auto.Checked = false;
+            current = -1; SimpleText();
         }
 
         static Label Text2(string t) { return new Label { Text = t, AutoSize = true, Margin = new Padding(3, 8, 12, 3) }; }

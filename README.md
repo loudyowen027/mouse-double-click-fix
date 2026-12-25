@@ -1,9 +1,9 @@
 # Mouse Double Click Fix
 
-A small Windows app for a mouse button that registers two clicks when you press it once.
-Press the bad button 10 times and the app does the rest: it finds the fault, picks the setting, and filters out the extra clicks.
+A small Windows app for mouse buttons that register two clicks when you press them once.
+Press each bad button 10 times and the app does the rest: it finds the fault, picks the setting, and filters out the extra clicks. It can fix one button or all five: left, right, middle, back and forward.
 
-![Screenshot](docs/screenshot.png)
+![Left and Forward fixed at the same time](docs/screenshot.png)
 
 ## Install
 
@@ -21,8 +21,9 @@ Requires 64-bit Windows 10 or 11. It does not need administrator rights.
 
 1. Open the app and press the button that double clicks 10 times in the box.
 2. That's it. If the button is faulty, the app turns on the fix and makes it start with Windows.
+3. If another button double clicks too, press that one 10 times as well. Each button gets its own setting, and buttons that are fine are left alone.
 
-You can close the window; the fix keeps running in the system tray. **Undo** removes the fix. To stop the app, right-click the tray icon and choose **Exit**.
+You can close the window; the fix keeps running in the system tray. **Remove fix** next to a button removes only that fix, and **Remove all fixes** appears when there is more than one. To stop the app, right-click the tray icon and choose **Exit**.
 
 If the app says the button looks fine, the fault may come and go, so try again when it happens.
 
@@ -56,7 +57,7 @@ By default the mouse hook is removed while a game is the active window. It comes
 
 ## Uninstall
 
-Click **Undo**, exit from the tray icon, then delete the exe and the folder `%LOCALAPPDATA%\MouseDoubleClickFix`.
+Remove every fix, exit from the tray icon, then delete the exe and the folder `%LOCALAPPDATA%\MouseDoubleClickFix`.
 
 ## License
 

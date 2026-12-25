@@ -23,7 +23,7 @@ namespace MouseDoubleClickFix
         public const int Count = 5;
         readonly Debounce[] filters = new Debounce[Count];
         public bool Bypass;
-        public int Blocked;
+        public readonly int[] Blocked = new int[Count];
 
         public void Set(int b, bool on, int ms) { filters[b] = on ? new Debounce(ms) : null; }
         public bool AnyOn { get { foreach (Debounce d in filters) if (d != null) return true; return false; } }
@@ -35,7 +35,7 @@ namespace MouseDoubleClickFix
             if (d == null || Bypass) return false;
             if (!down) return d.Up(t);
             bool block = d.Down(t);
-            if (block) Blocked++;
+            if (block) Blocked[b]++;
             return block;
         }
     }
@@ -85,6 +85,44 @@ namespace MouseDoubleClickFix
                 int ms = (int)Math.Ceiling((longest + 15) / 5) * 5;
                 return Math.Max(MinMs, Math.Min(MaxMs, ms));
             }
+        }
+    }
+
+    // Tests any number of buttons in the same session. Each button has its own count,
+    // so they can be pressed one after another or mixed.
+    class ButtonTests
+    {
+        public const double SettleMs = 400;   // wait for a late bounce after the last press
+        readonly int presses;
+        readonly Calibration[] tests = new Calibration[Engine.Count];
+        readonly double[] doneAt = new double[Engine.Count];
+
+        public ButtonTests(int pressesPerButton) { presses = pressesPerButton; for (int b = 0; b < tests.Length; b++) Restart(b); }
+        public void Restart(int b) { tests[b] = new Calibration(presses); doneAt[b] = double.NaN; }
+        public int Presses(int b) { return Math.Min(tests[b].Presses, presses); }
+        public void Up(int b, double t) { tests[b].Up(t); }
+        public void Down(int b, double t)
+        {
+            tests[b].Down(t);
+            if (tests[b].Done && double.IsNaN(doneAt[b])) doneAt[b] = t;
+        }
+        // The test of a button that has just finished, or null. Its next press starts a new test.
+        public Calibration Finished(int b, double now)
+        {
+            if (double.IsNaN(doneAt[b]) || now - doneAt[b] < SettleMs) return null;
+            Calibration c = tests[b]; Restart(b);
+            return c;
+        }
+    }
+
+    static class Names
+    {
+        // "Left", "Left and Right", "Left, Right and Middle"
+        public static string Join(IList<string> names)
+        {
+            string s = "";
+            for (int i = 0; i < names.Count; i++) s += (i == 0 ? "" : i == names.Count - 1 ? " and " : ", ") + names[i];
+            return s;
         }
     }
 
