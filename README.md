@@ -11,15 +11,17 @@ Bad buttons turn green once they are fixed:
 
 ## Install
 
-There is no ready-made download yet, so you build the app from source. It takes one step and nothing has to be installed first.
+[![Download for Windows](docs/download.svg)](https://github.com/loudyowen027/mouse-double-click-fix/releases/latest/download/MouseDoubleClickFix.exe)
 
-1. Click **Code > Download ZIP** on this page and extract it to a folder where it can stay.
-2. Run `build.cmd`. It uses the C# compiler included with Windows, runs the tests, and writes `build\MouseDoubleClickFix.exe`.
-3. Run `build\MouseDoubleClickFix.exe`.
+1. Click the button above to download `MouseDoubleClickFix.exe`.
+2. Move the file from Downloads to a folder where it can stay, such as Documents. The app starts with Windows from wherever you keep it.
+3. Double-click it. There is no installer and no setup.
+
+**If Windows shows "Windows protected your PC":** click **More info**, then **Run anyway**. It appears because the app is not digitally signed.
 
 Requires 64-bit Windows 10 or 11. It does not need administrator rights.
 
-> **Antivirus warning:** Avast quarantined this app during development. It is an unsigned, unknown program that hooks the mouse and can start with Windows, which are also things malware does. The source is short, so read it and decide for yourself before allowing it in your antivirus.
+> **Antivirus warning:** Avast quarantined this app during development. It is an unsigned, unknown program that hooks the mouse and can start with Windows, which are also things malware does. The source is short, so you can read it and decide for yourself before allowing it in your antivirus, or [build it yourself](#build-from-source).
 
 ## Use
 
@@ -62,6 +64,10 @@ By default the mouse hook is removed while a game is the active window. It comes
 ## Uninstall
 
 Turn off every fix, exit from the tray icon, then delete the exe and the folder `%LOCALAPPDATA%\MouseDoubleClickFix`.
+
+## Build from source
+
+Nothing has to be installed first. Click **Code > Download ZIP**, extract it, and run `build.cmd`. It uses the C# compiler included with Windows, runs the tests, and writes `build\MouseDoubleClickFix.exe`.
 
 ## License
 
